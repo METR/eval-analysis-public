@@ -52,19 +52,18 @@ def bootstrap_runs_by_task_agent(
         np.char.add(task_col.astype(str), "|||"), agent_col.astype(str)
     )
     task_agents = task_agent[indices]
-    unique_task_agents, task_agent_indices, counts = np.unique(
+    _, group_ids, counts = np.unique(
         task_agents, return_inverse=True, return_counts=True
     )
-    # Generate random numbers and sample with replacement
-    random_nums = rng.random(len(indices))
-    offsets = np.cumsum([0] + list(counts)[:-1])
-    all_new_indices = [
-        indices[task_agent_indices == j][
-            (random_nums[offset : offset + count] * count).astype(np.int64)
-        ]
-        for j, (count, offset) in enumerate(zip(counts, offsets))
-    ]
-    return np.concatenate(all_new_indices)
+    # Group once instead of scanning all runs for every task-agent pair.
+    # Stable order keeps seeded draws identical even when a parent was
+    # sampled repeatedly or the input indices are out of order.
+    order = np.argsort(group_ids, kind="stable")
+    offsets = np.cumsum(counts) - counts
+    draws = rng.random(len(indices))
+    within_group = (draws * np.repeat(counts, counts)).astype(np.intp)
+    positions = np.repeat(offsets, counts) + within_group
+    return indices[order[positions]]
 
 
 def bootstrap_sample(
